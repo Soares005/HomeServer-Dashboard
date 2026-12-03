@@ -1,0 +1,39 @@
+services:
+  dashboard-api:
+    build: .
+    container_name: dashboard-api
+    restart: unless-stopped
+    # No Linux/Debian, o modo host permite escutar diretamente no IP do Tailscale
+    # e aceder a todos os outros contentores via localhost:<porta>
+    #
+    # ⚠️ AVISO DE SEGURANÇA: network_mode: host expõe a API em todas as interfaces do host
+    # (0.0.0.0:3100). NÃO exponha esta porta diretamente à Internet.
+    # Restrinja o acesso via:
+    #   - Firewall (ufw/iptables): apenas IPs da rede local + Tailscale
+    #   - Tailscale ACL: apenas dispositivos autorizados
+    #   - Reverse proxy com autenticação (Nginx/Traefik/Caddy) para HTTPS
+    network_mode: host
+    volumes:
+      # ⚠️ AVISO CRÍTICO: /var/run/docker.sock com acesso de escrita = CONTROLO TOTAL DO HOST
+      # Qualquer compromisso desta API = root no host.
+      # Mitigações:
+      #   1. Use docker-socket-proxy (tecnativa/docker-socket-proxy) para limitar endpoints
+      #   2. API_KEY forte (openssl rand -hex 32) + ALLOWED_ORIGINS restritivo
+      #   3. DOCKER_ALLOWED_CONTAINERS — apenas contentores explicitamente listados
+      #   4. Firewall/Tailscale ACL — apenas IPs de confiança
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/host/root:ro
+      - ./server.js:/app/server.js:ro
+      - ./dist:/app/dist:ro
+    env_file:
+      - .env
+    environment:
+      - PORT=3100
+      - DOCKER_SOCKET=/var/run/docker.sock
+      - INTERNET_PING_URL=https://1.1.1.1
+      # Variáveis obrigatórias (definir no .env, não aqui):
+      # - API_KEY (obrigatória, mínimo 32 chars)
+      # - ALLOWED_ORIGINS (ex: http://localhost:<frontend-port>,https://dashboard.example.com)
+      # - DOCKER_ALLOWED_CONTAINERS (ex: portainer,jellyfin,transmission)

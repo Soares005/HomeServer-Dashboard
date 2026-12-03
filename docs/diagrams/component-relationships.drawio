@@ -1,0 +1,29 @@
+<mxfile host="app.diagrams.net">
+  <diagram name="Component Relationships">
+    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="clientGroup" value="Frontend · src/" style="swimlane;html=1;rounded=1;startSize=30;fillColor=#e1d5e7;strokeColor=#9673a6;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="40" y="70" width="470" height="610" as="geometry"/></mxCell>
+        <mxCell id="screen" value="DashboardScreen&#xa;src/app/index.tsx&#xa;estado · fetch · UI" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;strokeWidth=2;" vertex="1" parent="clientGroup"><mxGeometry x="105" y="70" width="260" height="90" as="geometry"/></mxCell>
+        <mxCell id="contracts" value="Tipos TypeScript&#xa;DashboardData · SystemHealth&#xa;ContainerStatus · MediaStatus" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="clientGroup"><mxGeometry x="105" y="210" width="260" height="90" as="geometry"/></mxCell>
+        <mxCell id="layout" value="Layout Expo Router&#xa;src/app/_layout.tsx" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="clientGroup"><mxGeometry x="105" y="350" width="260" height="70" as="geometry"/></mxCell>
+        <mxCell id="ui" value="Componentes · hooks · tema&#xa;src/components/ · src/hooks/&#xa;src/constants/theme.ts" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="clientGroup"><mxGeometry x="105" y="470" width="260" height="90" as="geometry"/></mxCell>
+        <mxCell id="serverGroup" value="Backend · server.js" style="swimlane;html=1;rounded=1;startSize=30;fillColor=#d5e8d4;strokeColor=#82b366;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="650" y="70" width="470" height="610" as="geometry"/></mxCell>
+        <mxCell id="express" value="Express routes&#xa;/api/overview · /api/health&#xa;action and media routes" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;strokeWidth=2;" vertex="1" parent="serverGroup"><mxGeometry x="105" y="70" width="260" height="90" as="geometry"/></mxCell>
+        <mxCell id="health" value="Host telemetry&#xa;getCpuUsage · getMemoryUsage&#xa;getDiskUsage · getTemperatures" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="serverGroup"><mxGeometry x="35" y="220" width="190" height="95" as="geometry"/></mxCell>
+        <mxCell id="docker" value="Docker adapter&#xa;getDockerStatus&#xa;logs · restart · storage" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="serverGroup"><mxGeometry x="245" y="220" width="190" height="95" as="geometry"/></mxCell>
+        <mxCell id="healthFn" value="computeSystemHealth&#xa;alertas e níveis térmicos" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="serverGroup"><mxGeometry x="35" y="385" width="190" height="80" as="geometry"/></mxCell>
+        <mxCell id="integrations" value="Adaptadores HTTP&#xa;AdGuard · Home Assistant&#xa;Speedtest · Transmission&#xa;Jellyfin · Jellyseerr" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="serverGroup"><mxGeometry x="245" y="375" width="190" height="100" as="geometry"/></mxCell>
+        <mxCell id="apiEdge" value="JSON API" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#6c8ebf;strokeWidth=2;endArrow=block;" edge="1" parent="1" source="screen" target="express"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="typeEdge" value="tipos do payload" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#6c8ebf;endArrow=block;" edge="1" parent="1" source="contracts" target="screen"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="layoutEdge" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#6c8ebf;endArrow=block;" edge="1" parent="1" source="layout" target="screen"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="uiEdge" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#6c8ebf;endArrow=block;" edge="1" parent="1" source="ui" target="screen"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="r1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#82b366;endArrow=block;" edge="1" parent="1" source="express" target="health"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="r2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#82b366;endArrow=block;" edge="1" parent="1" source="express" target="docker"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="r3" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#82b366;endArrow=block;" edge="1" parent="1" source="express" target="integrations"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="r4" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#82b366;endArrow=block;" edge="1" parent="1" source="health" target="healthFn"><mxGeometry relative="1" as="geometry"/></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

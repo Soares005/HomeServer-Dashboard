@@ -1,0 +1,25 @@
+<mxfile host="app.diagrams.net">
+  <diagram name="Processing Pipeline">
+    <mxGraphModel dx="900" dy="1100" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="input" value="Cliente Expo&#xa;carrega/atualiza dashboard" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;strokeWidth=2;" vertex="1" parent="1"><mxGeometry x="270" y="40" width="260" height="70" as="geometry"/></mxCell>
+        <mxCell id="route" value="GET /api/overview&#xa;Express" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;strokeWidth=2;" vertex="1" parent="1"><mxGeometry x="270" y="160" width="260" height="70" as="geometry"/></mxCell>
+        <mxCell id="parallel" value="Recolha concorrente&#xa;Docker · conectividade · serviços&#xa;multimédia · controlo doméstico" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;strokeWidth=2;" vertex="1" parent="1"><mxGeometry x="270" y="280" width="260" height="100" as="geometry"/></mxCell>
+        <mxCell id="metrics" value="Métricas do anfitrião&#xa;CPU · RAM · disco · rede&#xa;temperaturas" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;strokeWidth=2;" vertex="1" parent="1"><mxGeometry x="270" y="430" width="260" height="90" as="geometry"/></mxCell>
+        <mxCell id="health" value="computeSystemHealth&#xa;alertas de armazenamento&#xa;e temperatura" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;strokeWidth=2;" vertex="1" parent="1"><mxGeometry x="270" y="570" width="260" height="90" as="geometry"/></mxCell>
+        <mxCell id="aggregate" value="Agregação&#xa;payload JSON tipado" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;strokeWidth=2;" vertex="1" parent="1"><mxGeometry x="270" y="710" width="260" height="70" as="geometry"/></mxCell>
+        <mxCell id="output" value="Interface do dashboard&#xa;cartões · separadores · alertas" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;strokeWidth=2;" vertex="1" parent="1"><mxGeometry x="270" y="830" width="260" height="80" as="geometry"/></mxCell>
+        <mxCell id="actions" value="Ações iniciadas pelo utilizador&#xa;AdGuard · Home Assistant&#xa;Docker" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;strokeWidth=2;" vertex="1" parent="1"><mxGeometry x="270" y="960" width="260" height="90" as="geometry"/></mxCell>
+        <mxCell id="p1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#6c8ebf;strokeWidth=2;endArrow=block;" edge="1" parent="1" source="input" target="route"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="p2" value="em paralelo" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#82b366;strokeWidth=2;endArrow=block;" edge="1" parent="1" source="route" target="parallel"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="p3" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#82b366;strokeWidth=2;endArrow=block;" edge="1" parent="1" source="parallel" target="metrics"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="p4" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#82b366;strokeWidth=2;endArrow=block;" edge="1" parent="1" source="metrics" target="health"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="p5" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#82b366;strokeWidth=2;endArrow=block;" edge="1" parent="1" source="health" target="aggregate"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="p6" value="resposta JSON" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#d6b656;strokeWidth=2;endArrow=block;" edge="1" parent="1" source="aggregate" target="output"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="p7" value="POST /api/*" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#d6b656;strokeWidth=2;endArrow=block;" edge="1" parent="1" source="output" target="actions"><mxGeometry relative="1" as="geometry"/></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

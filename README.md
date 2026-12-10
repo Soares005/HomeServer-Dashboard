@@ -181,28 +181,15 @@ Group=root
 WantedBy=multi-user.target
 ```
 
-### Reverse Proxy (Nginx/Traefik)
-For HTTPS and domain access, place behind a reverse proxy:
-```nginx
-server {
-    listen 443 ssl;
-    server_name dashboard.example.com;
+### Reverse Proxy (Nginx)
 
-    ssl_certificate /path/to/cert.pem;
-    ssl_certificate_key /path/to/key.pem;
+For HTTPS and domain access, place the API behind a reverse proxy. A complete example is provided in `nginx/dashboard.conf` — copy it to your server (e.g. `/etc/nginx/sites-available/dashboard` or `/etc/nginx/conf.d/dashboard.conf`), adjust `server_name`, TLS certificate paths and `proxy_pass`, then run `nginx -t && systemctl reload nginx`.
 
-    location / {
-        proxy_pass http://localhost:3100;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection 'upgrade';
-        proxy_set_header Host $host;
-        proxy_cache_bypass $http_upgrade;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-}
-```
+Key points from the example:
+- HTTP (80) redirects to HTTPS (443).
+- `location /` proxies to the API (`http://localhost:3100` if Nginx runs on the host, or `http://dashboard-api:3100` if Nginx runs in the same Docker Compose network).
+- Passes `X-Real-IP`, `X-Forwarded-For` and `X-Forwarded-Proto` so the API sees the real client address.
+- Do **not** expose port `3100` directly to the internet; only expose `80`/`443` through Nginx.
 
 ## Docker Socket Security
 

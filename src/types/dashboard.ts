@@ -263,7 +263,24 @@ export type DashboardData = {
     warning: number;
     offline: number;
   };
+  notifications: Notification[];
+  notificationsUnreadCount: number;
 };
 
-export type ActiveTab = 'overview' | 'media' | 'containers' | 'adguard' | 'homeassistant';
+export type Notification = {
+  id: string;
+  type: 'container_state_change';
+  container: string;
+  previousStatus: 'online' | 'warning' | 'offline' | null;
+  status: 'online' | 'warning' | 'offline';
+  state?: string | null;
+  statusText?: string | null;
+  title: string;
+  message: string;
+  read: boolean;
+  createdAt: string;
+  readAt?: string | null;
+};
+
+export type ActiveTab = 'overview' | 'media' | 'containers' | 'adguard' | 'homeassistant' | 'notifications';
 export type ContainerFilter = 'all' | 'online' | 'stopped';

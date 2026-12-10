@@ -287,6 +287,91 @@ function createNetworkTracker() {
 const getCpuUsage = createCpuTracker();
 const getNetworkUsage = createNetworkTracker();
 
+// ============================================================================
+// 2.1 Notifications de Estado de Contentores (memória, sem persistência)
+// ============================================================================
+
+// Notifications criadas quando o estado de um contentor Docker muda.
+// Mantidas apenas em memória; reiniciar o servidor limpa o histórico.
+const MAX_NOTIFICATIONS = 200;
+let notifications = [];
+
+// previousContainerStates = null indica que ainda não houve a primeira amostra:
+// nessa amostra apenas se registam os estados, sem gerar notificações.
+let previousContainerStates = null;
+
+function notificationFor(container, previousStatus) {
+  const { name, status, state, statusText } = container;
+  const now = new Date().toISOString();
+  let title;
+  let message;
+  if (status === 'offline') {
+    title = `Contentor Parado: "${name}"`;
+    message = `O contentor "${name}" não está em execução (${statusText || state || 'indisponível'}).`;
+  } else if (status === 'warning') {
+    title = `Contentor a Reiniciar: "${name}"`;
+    message = `O contentor "${name}" está a reiniciar.`;
+  } else {
+    title = `Contentor Online: "${name}"`;
+    message = `O contentor "${name}" está a executar novamente.`;
+  }
+
+  return {
+    id: crypto.randomUUID(),
+    type: 'container_state_change',
+    container: name,
+    previousStatus: previousStatus ?? null,
+    status,
+    state: state || null,
+    statusText: statusText || null,
+    title,
+    message,
+    read: false,
+    createdAt: now,
+    readAt: null,
+  };
+}
+
+function checkContainerChanges(currentContainers) {
+  const currentStates = new Map(currentContainers.map((c) => [c.name, c.status]));
+  const events = [];
+
+  if (previousContainerStates === null) {
+    // Primeira amostra: regista os estados sem gerar notificações (evita spam no arranque)
+    previousContainerStates = currentStates;
+    return events;
+  }
+
+  // Contentores existentes com estado alterado, ou contentores novos
+  for (const [name, status] of currentStates) {
+    const previous = previousContainerStates.get(name);
+    if (previous === undefined || previous !== status) {
+      const current = currentContainers.find((c) => c.name === name);
+      events.push(notificationFor(current, previous ?? null));
+    }
+  }
+
+  // Contentores que desapareceram da lista passam a indisponíveis
+  for (const [name, previous] of previousContainerStates) {
+    if (!currentStates.has(name)) {
+      events.push(
+        notificationFor({ name, status: 'offline', state: 'removed', statusText: 'Indisponível' }, previous),
+      );
+    }
+  }
+
+  previousContainerStates = currentStates;
+
+  for (const event of events) {
+    notifications.unshift(event);
+    if (notifications.length > MAX_NOTIFICATIONS) {
+      notifications.length = MAX_NOTIFICATIONS;
+    }
+  }
+
+  return events;
+}
+
 const PROC_DIR = fs.existsSync('/host/proc') ? '/host/proc' : '/proc';
 const SYS_DIR = fs.existsSync('/host/sys') ? '/host/sys' : '/sys';
 const ROOT_DIR = fs.existsSync('/host/root') ? '/host/root' : (process.platform === 'win32' ? 'C:\\' : '/');
@@ -591,12 +676,14 @@ function normalizeContainerName(container) {
 
 async function getDockerStatus() {
   if (!docker) {
+    // Sem socket Docker: não há estados para comparar, reinicia a semente na próxima amostra
+    previousContainerStates = null;
     return [{ name: 'Docker Desativado', status: 'offline', details: 'Socket não configurado' }];
   }
 
   try {
     const containers = await docker.listContainers({ all: true });
-    return containers.map((container) => {
+    const mapped = containers.map((container) => {
       const status = container.State === 'running'
         ? 'online'
         : container.State === 'restarting'
@@ -617,6 +704,9 @@ async function getDockerStatus() {
         ports: ports || undefined,
       };
     });
+
+    checkContainerChanges(mapped);
+    return mapped;
   } catch (error) {
     return [
       { name: 'Docker API', status: 'offline', details: error.message },
@@ -1333,6 +1423,10 @@ app.get('/api/overview', async (req, res) => {
       warning: containers.filter((c) => c.status === 'warning').length,
       offline: containers.filter((c) => c.status === 'offline').length,
     },
+    notifications: [...notifications].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+    ),
+    notificationsUnreadCount: notifications.filter((n) => !n.read).length,
   };
 
   res.json(payload);
@@ -1593,6 +1687,39 @@ app.post('/api/system/clean-docker', rateLimitAction, async (req, res) => {
   } catch (e) {
     return res.status(500).json({ error: `Erro ao limpar Docker: ${e.message}` });
   }
+});
+
+// Listar notificações de estado de contentores (mais recentes primeiro)
+app.get('/api/notifications', (req, res) => {
+  const list = [...notifications].sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+  );
+  res.json(list);
+});
+
+// Marcar uma notificação como lida
+app.post('/api/notifications/:id/read', (req, res) => {
+  const notification = notifications.find((n) => n.id === req.params.id);
+  if (!notification) {
+    return res.status(404).json({ error: 'Notificação não encontrada' });
+  }
+  notification.read = true;
+  notification.readAt = new Date().toISOString();
+  return res.json({ success: true, notification });
+});
+
+// Marcar todas as notificações como lidas
+app.post('/api/notifications/read-all', (req, res) => {
+  const now = new Date().toISOString();
+  let marked = 0;
+  for (const notification of notifications) {
+    if (!notification.read) {
+      notification.read = true;
+      notification.readAt = now;
+      marked++;
+    }
+  }
+  return res.json({ success: true, markedRead: marked });
 });
 
 // Servir a aplicação Web construída (Frontend React Native / Expo)

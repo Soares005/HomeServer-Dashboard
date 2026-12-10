@@ -24,6 +24,7 @@ import { MediaTab } from '@/components/tabs/MediaTab';
 import { AdGuardTab } from '@/components/tabs/AdGuardTab';
 import { HomeAssistantTab } from '@/components/tabs/HomeAssistantTab';
 import { ContainersTab } from '@/components/tabs/ContainersTab';
+import { NotificationsTab } from '@/components/tabs/NotificationsTab';
 import { ContainerModal } from '@/components/modals/ContainerModal';
 import { ConfigModal } from '@/components/modals/ConfigModal';
 import { ConnectionPill } from '@/components/ui/ConnectionPill';
@@ -306,6 +307,40 @@ export default function DashboardScreen() {
     }
   };
 
+  const handleMarkNotificationRead = async (id: string) => {
+    try {
+      const cleanUrl = apiUrl.replace(/\/$/, '');
+      const res = await fetch(`${cleanUrl}/api/notifications/${encodeURIComponent(id)}/read`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Falha ao marcar notificação como lida');
+
+      setActionToast('Notificação marcada como lida.');
+      fetchData(false);
+    } catch (err: any) {
+      setActionToast(`Erro: ${err.message}`);
+    }
+  };
+
+  const handleMarkAllNotificationsRead = async () => {
+    try {
+      const cleanUrl = apiUrl.replace(/\/$/, '');
+      const res = await fetch(`${cleanUrl}/api/notifications/read-all`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Falha ao marcar notificações como lidas');
+
+      setActionToast(`${json.markedRead ?? 0} notificação(ões) marcada(s) como lida(s).`);
+      fetchData(false);
+    } catch (err: any) {
+      setActionToast(`Erro: ${err.message}`);
+    }
+  };
+
   const openContainerDetails = (container: ContainerStatus) => {
     setSelectedContainer(container);
     setContainerLogs(null);
@@ -436,6 +471,10 @@ export default function DashboardScreen() {
               { id: 'adguard', label: 'AdGuard' },
               { id: 'homeassistant', label: 'Home Assistant' },
               { id: 'containers', label: `Docker (${data?.containers.length || 0})` },
+              {
+                id: 'notifications',
+                label: `Notificações (${data?.notificationsUnreadCount ?? 0})`,
+              },
             ] as const).map((tab) => {
               const active = activeTab === tab.id;
               return (
@@ -507,6 +546,13 @@ export default function DashboardScreen() {
               {activeTab === 'adguard' && <AdGuardTab data={data} onAdguardProtection={handleAdguardProtection} actionLoading={actionLoading} />}
               {activeTab === 'homeassistant' && <HomeAssistantTab data={data} activeTab={activeTab} setActiveTab={setActiveTab} onToggleHAEntity={handleToggleHAEntity} />}
               {activeTab === 'containers' && <ContainersTab data={data} containerFilter={containerFilter} setContainerFilter={setContainerFilter} containerSearch={containerSearch} setContainerSearch={setContainerSearch} filteredContainers={filteredContainers} onOpenContainerDetails={openContainerDetails} />}
+              {activeTab === 'notifications' && (
+                <NotificationsTab
+                  data={data}
+                  onMarkRead={handleMarkNotificationRead}
+                  onMarkAllRead={handleMarkAllNotificationsRead}
+                />
+              )}
             </>
           ) : null}
         </View>

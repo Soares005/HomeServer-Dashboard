@@ -1,27 +1,36 @@
 services:
+  docker-proxy:
+    image: haproxy:alpine
+    container_name: docker-proxy
+    restart: unless-stopped
+    # Rede interna dedicada e isolada. Nenhuma porta publicada ao host.
+    # Apenas o dashboard-api (via rede docker-interno) pode alcançar este serviço.
+    networks:
+      - docker-interno
+    # ⚠️ Este é o ÚNICO serviço com acesso direto ao Docker Socket, e é SOMENTE LEITURA (:ro).
+    # O acesso HTTP ao socket e regido por regras explícitas em docker-proxy/haproxy.cfg:
+    #   - Bloqueio cirurgico: archive, export, top e attach (nunca autorizados)
+    #   - POST restrito a /containers/{id}/restart e /images/prune (sem POST global)
+    #   - GET apenas em /containers/json, /containers/{id}/logs, /system/df
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./docker-proxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    read_only: true
+    cap_drop: [ALL]
+    command: ["haproxy", "-f", "/usr/local/etc/haproxy/haproxy.cfg"]
+
   dashboard-api:
     build: .
     container_name: dashboard-api
     restart: unless-stopped
-    # No Linux/Debian, o modo host permite escutar diretamente no IP do Tailscale
-    # e aceder a todos os outros contentores via localhost:<porta>
-    #
-    # ⚠️ AVISO DE SEGURANÇA: network_mode: host expõe a API em todas as interfaces do host
-    # (0.0.0.0:3100). NÃO exponha esta porta diretamente à Internet.
-    # Restrinja o acesso via:
-    #   - Firewall (ufw/iptables): apenas IPs da rede local + Tailscale
-    #   - Tailscale ACL: apenas dispositivos autorizados
-    #   - Reverse proxy com autenticação (Nginx/Traefik/Caddy) para HTTPS
-    network_mode: host
+    # ⚠️ network_mode: host REMOVIDO. O serviço comunica agora via redes bridge internas.
+    # Nenhuma porta é publicada no host (sem "ports: 3100:3100").
+    # O dashboard-api acede ao Docker através do proxy HAProxy (docker-proxy) na rede docker-interno.
+    # O Nginx Proxy Manager acede à API através da rede dashboard-proxy
+    # (http://dashboard-api:3100), sem expor a porta 3100 ao host.
     volumes:
-      # ⚠️ AVISO CRÍTICO: /var/run/docker.sock com acesso de escrita = CONTROLO TOTAL DO HOST
-      # Qualquer compromisso desta API = root no host.
-      # Mitigações:
-      #   1. Use docker-socket-proxy (tecnativa/docker-socket-proxy) para limitar endpoints
-      #   2. API_KEY forte (openssl rand -hex 32) + ALLOWED_ORIGINS restritivo
-      #   3. DOCKER_ALLOWED_CONTAINERS — apenas contentores explicitamente listados
-      #   4. Firewall/Tailscale ACL — apenas IPs de confiança
-      - /var/run/docker.sock:/var/run/docker.sock
+      # O dashboard-api NÃO monta /var/run/docker.sock. Todo o acesso ao Docker é
+      # feito através do proxy HAProxy (docker-proxy) na rede interna.
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro
       - /:/host/root:ro
@@ -31,9 +40,28 @@ services:
       - .env
     environment:
       - PORT=3100
-      - DOCKER_SOCKET=/var/run/docker.sock
+      # Aponta para o proxy HAProxy na rede interna, NÃO para o socket local do host.
+      - DOCKER_SOCKET=http://docker-proxy:2375
       - INTERNET_PING_URL=https://1.1.1.1
-      # Variáveis obrigatórias (definir no .env, não aqui):
-      # - API_KEY (obrigatória, mínimo 32 chars)
-      # - ALLOWED_ORIGINS (ex: http://localhost:<frontend-port>,https://dashboard.example.com)
-      # - DOCKER_ALLOWED_CONTAINERS (ex: portainer,jellyfin,transmission)
+    depends_on:
+      - docker-proxy
+    networks:
+      - docker-interno
+      - dashboard-proxy
+
+networks:
+  # Rede dedicada e isolada para o Docker socket proxy.
+  # INTERNAL: true — o dashboard-api nesta rede NÃO alcança a rede externa do host.
+  # Usada APENAS para comunicação com o docker-proxy (acesso ao socket).
+  docker-interno:
+    driver: bridge
+    internal: true
+
+  # Rede dedicada para comunicação entre Nginx Proxy Manager e dashboard-api.
+  # NÃO é internal: true porque o dashboard-api precisa alcançar serviços externos
+  # (Home Assistant, AdGuard, Jellyfin, Internet ping, etc.) através da rede do host.
+  # O NPM (outro projeto Docker Compose) deve declarar esta rede como externa
+  # e juntar o seu serviço a ela.
+  dashboard-proxy:
+    name: dashboard-proxy
+    driver: bridge

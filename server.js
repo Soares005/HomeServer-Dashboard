@@ -67,8 +67,30 @@ const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '')
   .filter(Boolean);
 
 let docker = null;
+
+/**
+ * Cria o cliente Dockerode com base na variável DOCKER_SOCKET.
+ * - Se começar com http:// ou https:// (ex: docker-socket-proxy), usa host/port HTTP.
+ * - Caso contrário, trata como caminho de socket Unix (ex: /var/run/docker.sock).
+ */
+function createDockerClient() {
+  const socket = process.env.DOCKER_SOCKET || (
+    process.platform === 'win32' ? '//./pipe/docker_engine' : '/var/run/docker.sock'
+  );
+
+  if (socket.startsWith('http://') || socket.startsWith('https://')) {
+    const url = new URL(socket);
+    return new Docker({
+      host: url.hostname,
+      port: Number(url.port) || (url.protocol === 'https:' ? 443 : 80),
+    });
+  }
+
+  return new Docker({ socketPath: socket });
+}
+
 try {
-  docker = new Docker({ socketPath: dockerSocket });
+  docker = createDockerClient();
 } catch (e) {
   console.warn('Docker socket initialization warning:', e.message);
 }

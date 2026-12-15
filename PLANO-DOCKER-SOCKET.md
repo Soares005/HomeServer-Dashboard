@@ -121,4 +121,10 @@ Se algo falhar na produção:
 - [ ] `npm test`, `tsc --noEmit` e `npm run lint` continuam a passar
 
 ## Estado
-Plano pronto. Nenhum ficheiro do projeto foi alterado. Todas as alterações de código serão feitas apenas após validação deste plano.
+Implementado no ramo `fix/docker-socket-security`.
+
+**Decisão adotada — Opção A:** proxy baseado em HAProxy (`docker-proxy/haproxy.cfg`, imagem `haproxy:alpine`) em vez de `tecnativa/docker-socket-proxy`. Regras explícitas e auditáveis: bloqueio cirurgico de `archive`/`export`/`top`/`attach`, POST restrito a `/containers/{id}/restart` e `/images/prune` (sem POST global), DELETE apenas em `/images/{id}`, GET apenas em `/containers/*`, `/images/json`, `/system/df`, `/system/version`; socket montado `:ro`, `read_only: true`, `cap_drop: [ALL]`, apenas na rede `docker-interno`.
+
+Ficheiros alterados: `docker-compose.yml`, `.env.example`, `README.md`; novo `docker-proxy/haproxy.cfg`.
+
+Critérios de sucesso (ver secção do plano): `dashboard-api` sem montagem direta do socket; unico monte `:ro` no `docker-proxy`; operacoes Docker da app funcionam via proxy; API nao exposta na porta 3100 ao host; `npm test`, `tsc --noEmit` e `npm run lint` verdes (salvo os erros pre-existentes de componentes UI soltos reportados na auditoria ponytail).

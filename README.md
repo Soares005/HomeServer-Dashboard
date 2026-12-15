@@ -133,21 +133,49 @@ These are embedded in the web build and available via `process.env` in the app.
 ## Deployment
 
 ### Docker Compose (Recommended)
+
 ```yaml
-# docker-compose.yml
 services:
+  docker-proxy:
+    image: haproxy:alpine
+    container_name: docker-proxy
+    restart: unless-stopped
+    networks:
+      - docker-interno
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./docker-proxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    read_only: true
+    cap_drop: [ALL]
+    command: ["haproxy", "-f", "/usr/local/etc/haproxy/haproxy.cfg"]
+
   dashboard-api:
     build: .
     container_name: dashboard-api
     restart: unless-stopped
-    network_mode: host
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro
       - /:/host/root:ro
+      - ./server.js:/app/server.js:ro
+      - ./dist:/app/dist:ro
     env_file:
       - .env
+    environment:
+      - PORT=3100
+      - DOCKER_SOCKET=http://docker-proxy:2375
+    depends_on:
+      - docker-proxy
+    networks:
+      - docker-interno
+      - dashboard-proxy
+
+networks:
+  docker-interno:
+    driver: bridge
+    internal: true
+  dashboard-proxy:
+    driver: bridge
 ```
 
 Run:
@@ -207,40 +235,69 @@ Key points from the example:
 
 ### Mitigations
 1. **Run on trusted networks only** - Use Tailscale/VPN, never expose directly to internet
-2. **Use a Docker socket proxy** - Consider [docker-socket-proxy](https://github.com/Tecnativa/docker-socket-proxy) to limit accessible endpoints
+2. **Docker socket proxy (HAProxy)** - The `dashboard-api` no longer mounts `/var/run/docker.sock` directly. All Docker access goes through the `docker-proxy` service (`haproxy:alpine`, rules in `docker-proxy/haproxy.cfg`) on an internal Docker network. The proxy enforces endpoint-level allow/deny rules: surgical blocking of `archive`/`export`/`top`/`attach`, global POST disabled except `/containers/{id}/restart` and `/images/prune`, DELETE only on `/images/{id}`, GET only on `/containers/*`, `/images/json`, `/system/df`, `/system/version`.
 3. **Strong API_KEY** - Generate with `openssl rand -hex 32` (mandatory, min 32 chars)
 4. **Strict CORS (fail closed)** - `ALLOWED_ORIGINS` empty = no browser origins allowed
-5. **Docker Allowlist** - `DOCKER_ALLOWED_CONTAINERS` explicit list for restart/logs
+5. **Docker Allowlist** - `DOCKER_ALLOWED_CONTAINERS` explicit list for restart/logs (enforced by the application, in addition to the proxy)
 6. **Rate limiting** - Enabled by default on all mutating endpoints (2s window)
-7. **Read-only mounts** - `/proc`, `/sys`, `/host/root` are mounted read-only
+7. **Read-only mounts** - `/proc`, `/sys`, `/host/root` are mounted read-only; the Docker socket is mounted read-only (`:ro`) only in the proxy service
 8. **Firewall / Tailscale ACL** - Restrict to trusted IPs only
 
-### Alternative: Docker Socket Proxy
-```yaml
-# docker-compose.yml with socket proxy
-services:
-  docker-proxy:
-    image: tecnativa/docker-socket-proxy
-    container_name: docker-proxy
-    environment:
-      CONTAINERS: 1
-      CONTAINERS_CREATE: 0
-      CONTAINERS_DELETE: 0
-      IMAGES: 1
-      IMAGES_DELETE: 1  # for prune
-      NETWORKS: 0
-      VOLUMES: 0
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-    network_mode: host
+### Docker socket proxy architecture
 
-  dashboard-api:
-    # ... existing config
-    environment:
-      - DOCKER_SOCKET=http://localhost:2375  # proxy port
-    depends_on:
-      - docker-proxy
-```
+The `docker-compose.yml` defines two isolated Docker bridge networks:
+
+| Network | Purpose | Services | Internal |
+|---|---|---|---|
+| `docker-interno` | Internal access to the Docker socket proxy | `docker-proxy`, `dashboard-api` | Yes |
+| `dashboard-proxy` | Communication between NPM and dashboard API | `dashboard-api` (+ NPM as external) | No* |
+
+\* `dashboard-proxy` **não é** `internal: true` porque o `dashboard-api` precisa alcançar serviços externos (Home Assistant, AdGuard, Jellyfin, Internet ping, etc.) através da rede do host. A proteção da porta 3100 é feita pelo isolamento de rede Docker + autenticação `X-API-Key`, não pelo `internal: true`.
+
+- **`docker-proxy`**: image `haproxy:alpine` with explicit rules in `docker-proxy/haproxy.cfg`. Mounts `/var/run/docker.sock` read-only (`:ro`) and exposes the restricted Docker API on port 2375 **only inside `docker-interno`**. The port is **not published** to the host. Runs with `read_only: true` and `cap_drop: [ALL]`. Belongs **only** to `docker-interno`.
+- **`dashboard-api`**: no longer mounts `/var/run/docker.sock` and no longer uses `network_mode: host`. It reaches Docker through `DOCKER_SOCKET=http://docker-proxy:2375`. It belongs to **both** `docker-interno` (to reach the socket proxy) and `dashboard-proxy` (to be reached by NPM). **No port is published** to the host (no `ports: 3100:3100`).
+- **Nginx Proxy Manager (NPM)**: runs in a separate Docker Compose project. It must join the `dashboard-proxy` network as an external network and reach the API at `http://dashboard-api:3100`.
+
+**HAProxy proxy rules (`docker-proxy/haproxy.cfg`)**
+
+| Rule | Behaviour |
+|---|---|
+| `GET /containers/{id}/archive` | Denied (container filesystem read) |
+| `GET /containers/{id}/export` | Denied (container filesystem export) |
+| `GET /containers/{id}/top` | Denied (running processes) |
+| `POST /containers/{id}/attach` | Denied (attach/websocket) |
+| `POST` (global) | Denied, except `/containers/{id}/restart` and `/images/prune` |
+| `DELETE` | Allowed only on `/images/{id}` |
+| `GET` | Allowed only on `/containers/*`, `/images/json`, `/system/df`, `/system/version` |
+| Other methods | Denied |
+
+**Residual limitations**
+- The proxy does **not** filter by individual container names; that restriction is enforced by the application via `DOCKER_ALLOWED_CONTAINERS` (defence in depth). If `dashboard-api` is compromised, an attacker can reach the proxy directly and bypass the app allowlist — but remains blocked from the proxy-denied endpoints (archive/export/top/attach, global POST).
+
+### Configurar o Nginx Proxy Manager com a rede dedicada
+
+O NPM pertence a um projeto Docker Compose separado. Para que consiga alcançar o `dashboard-api` sem expor a porta 3100 ao host:
+
+1. No ficheiro `docker-compose.yml` do projeto do NPM, declare a rede `dashboard-proxy` como externa:
+   ```yaml
+   networks:
+     dashboard-proxy:
+       external: true
+   ```
+2. Junte o serviço do NPM (ou um serviço dedicado de reverse proxy) à rede:
+   ```yaml
+   services:
+     npm:
+       # ... config existente do NPM ...
+       networks:
+         - default
+         - dashboard-proxy
+   ```
+3. No NPM, crie um Proxy Host que encaminhe para `http://dashboard-api:3100` (DNS interno da rede Docker).
+4. Habilite SSL/TLS no Proxy Host (certificados Let's Encrypt ou próprios).
+5. Não exporte a porta 3100 do `dashboard-api` no host. O tráfego flui exclusivamente dentro da rede `dashboard-proxy`.
+
+**Nota sobre regras UFW:** como a porta 3100 não é publicada no host, as regras UFW que protegem `172.25.0.2` na porta 3100 deixam de ser necessárias para este serviço. A proteção passa a ser feita pela isolamento de rede Docker e pela autenticação `X-API-Key` da aplicação. Mantenha as regras de firewall para outros serviços do host.
 
 ## Security Features
 
@@ -339,13 +396,17 @@ All components consume these tokens - no hardcoded values.
 
 ### System
 - `GET /api/health` - Health check (public)
-- `GET /api/overview` - Full dashboard data
-- `GET /api/system/host-info` - Host information
+- `GET /api/overview` - Full dashboard data (includes `notifications` and `notificationsUnreadCount`)
 - `POST /api/system/clean-docker` - Prune unused Docker images
 
 ### Docker
-- `GET /api/docker/logs/:name` - Container logs
-- `POST /api/docker/restart/:name` - Restart container
+- `GET /api/docker/logs/:name` - Container logs (containers in `DOCKER_ALLOWED_CONTAINERS` only)
+- `POST /api/docker/restart/:name` - Restart container (containers in `DOCKER_ALLOWED_CONTAINERS` only)
+
+### Notifications
+- `GET /api/notifications` - List container state change notifications
+- `POST /api/notifications/:id/read` - Mark a notification as read
+- `POST /api/notifications/read-all` - Mark all notifications as read
 
 ### AdGuard Home
 - `GET /api/adguard/stats` - Statistics

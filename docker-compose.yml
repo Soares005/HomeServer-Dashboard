@@ -10,9 +10,8 @@ services:
     # ⚠️ Este é o ÚNICO serviço com acesso direto ao Docker Socket, e é SOMENTE LEITURA (:ro).
     # O acesso HTTP ao socket e regido por regras explícitas em docker-proxy/haproxy.cfg:
     #   - Bloqueio cirurgico: archive, export, top e attach (nunca autorizados)
-    #   - POST global desativado: apenas /containers/{id}/restart e /images/prune
-    #   - DELETE apenas em /images/{id}
-    #   - GET apenas em /containers/*, /images/json, /system/df, /system/version
+    #   - POST restrito a /containers/{id}/restart e /images/prune (sem POST global)
+    #   - GET apenas em /containers/json, /containers/{id}/logs, /system/df
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - ./docker-proxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
@@ -53,15 +52,16 @@ services:
 networks:
   # Rede dedicada e isolada para o Docker socket proxy.
   # INTERNAL: true — o dashboard-api nesta rede NÃO alcança a rede externa do host.
-  # Usada APENAS para comunicação com o docker-socket-proxy (acesso ao socket).
+  # Usada APENAS para comunicação com o docker-proxy (acesso ao socket).
   docker-interno:
     driver: bridge
     internal: true
 
   # Rede dedicada para comunicação entre Nginx Proxy Manager e dashboard-api.
   # NÃO é internal: true porque o dashboard-api precisa alcançar serviços externos
-  # (Home Assistant, AdGuard, Jellyfin, Internet ping, etc.) através do host.
+  # (Home Assistant, AdGuard, Jellyfin, Internet ping, etc.) através da rede do host.
   # O NPM (outro projeto Docker Compose) deve declarar esta rede como externa
   # e juntar o seu serviço a ela.
   dashboard-proxy:
+    name: dashboard-proxy
     driver: bridge
